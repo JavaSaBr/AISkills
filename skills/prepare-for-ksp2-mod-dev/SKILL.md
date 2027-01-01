@@ -12,7 +12,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - For any new mod repo, create a root `AGENTS.md` before deep work.
 - Keep it short and practical so future context refreshes are fast.
 - Include at minimum:
-  - Unity version + SDK snapshot currently in use
+  - Unity version + SDK snapshot currently in use, or note when these are not pinned or not applicable
   - top-level project layout (code, definitions, pipelines, utilities, logs)
   - canonical build/deploy command(s) and expected artifact path
   - known platform-specific hooks/workarounds (especially Linux/headless)
@@ -27,16 +27,34 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 
 ## 2) Establish toolchain requirements
 
-- Read `ProjectSettings/ProjectVersion.txt` to pin the required Unity Editor version.
-- Read `Packages/manifest.json` to identify SDK and package dependencies (for example `ksp2redux.sdk`).
-- Verify required local tools:
-  - Unity Hub + matching Unity Editor version
-  - .NET SDK (for local CLI build checks once project files exist)
+- First identify the project type:
+  - **Unity project:** `ProjectSettings/ProjectVersion.txt` and `Packages/manifest.json` identify the editor and packages. Check the `ksp2redux.sdk` version and lock file when present.
+  - **Standalone .NET mod:** a maintained `.csproj` or `.sln` directly references game DLLs, often without `Assets/`, `Packages/`, or `ProjectSettings/`. Inspect the project file, target framework, references, build targets, and mod metadata. Do not convert it into a Unity project or require Unity project file generation just to build it.
+- If an expected version is not recorded, say so; KSP2, Redux, SpaceWarp, and mod version numbers are distinct. An installed build is not necessarily the latest available.
+- Verify tools needed by the detected project:
+  - Unity Hub + matching Unity Editor version for Unity projects
+  - .NET SDK for standalone builds and local CLI build checks
   - Git / GitHub CLI
   - Optional: `pwsh` if release scripts use PowerShell
 
+### Find and update `ksp2redux.sdk`
+
+- This section applies to Unity projects using the Unity Package Manager SDK. Standalone projects may instead compile directly against assemblies supplied by the target game installation.
+- Check the current SDK version in:
+  - `Packages/manifest.json` (`"ksp2redux.sdk": "<version>"`)
+  - `Packages/packages-lock.json` (resolved lock version)
+- Ensure the KSP2 Redux scoped registry exists in `Packages/manifest.json`:
+  - `url: https://upm.ksp2redux.org`
+  - `scopes: ["ksp2redux"]`
+- To discover available SDK snapshots, use Unity Package Manager:
+  - `Window -> Package Manager -> Packages: My Registries`
+  - select `ksp2redux.sdk` and review available versions
+- Update by changing the version in `Packages/manifest.json`, then let Unity restore packages and refresh `packages-lock.json`.
+- If compile/import APIs mismatch game data, move to a newer published SDK snapshot (example: `0.2.9-26w44a` -> `0.2.9-26w47a`).
+
 ### Linux machine setup notes
 
+- Apply Unity editor setup and import guidance only when working with a Unity project.
 - Prefer package-manager installs over manual binaries so updates remain manageable.
 - Install Unity Hub (and use its CLI flow to install the exact Unity Editor version required by the repo):
   - https://docs.unity.com/en-us/hub/install-hub-linux
@@ -56,6 +74,16 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - `unity editors`
 - Confirm the Unity version from `ProjectSettings/ProjectVersion.txt` appears in `unity editors` output before starting work.
 - If the repo does not pin an SDK with `global.json`, use a current LTS SDK by default and add side-by-side SDKs only when tooling compatibility requires them.
+
+### Standalone .NET mods targeting Redux
+
+- Use the supplied game installation path when available; ask before searching user-specific Steam configuration. Inspect the `.csproj` for its path property or environment variable, default path, and whether it requires a trailing separator. Do not commit machine-specific paths.
+- Check that referenced assemblies exist under the game's managed assemblies directory (for example `<GameRoot>/KSP2_x64_Data/Managed/`). A project may target older assembly names: if compiler errors say types are forwarded to `Ksp2Redux`, inspect the installed assemblies and update the project references to the matching game build rather than guessing an SDK version.
+- API changes may remain after fixing references. Inspect the installed assembly's public API or its matching documentation and adjust callers narrowly. For example, an installed `UitkForKsp2` version may return a `PanelRenderer` from `Window.Create`; if it has no `rootVisualElement`, verify whether its `VisualElement` overload accepts a supplied root and use that root for the window.
+- Before building, inspect post-build targets: they may automatically copy files into the game installation. Avoid overwriting an installed mod unless deployment is intended. For a compile-only check, `dotnet msbuild <ModName>.csproj -restore -target:ResolveReferences,Compile` can avoid the normal build/deploy target; pass the project-specific game path property as needed.
+- For a full Release build without deployment, use an existing skip-deploy option if available. Otherwise, only after inspecting the project and MSBuild import order, use a temporary external targets file to override the identified deployment target for that build; verify no files were written to the game. Do not assume every project names its target `PostBuild`.
+- Package the files required by the mod's installation instructions. For a simple DLL-only mod this may be `<ModName>/<ModName>.dll` plus `<ModName>/swinfo.json`; include any other required assets or dependencies. Check the destination before writing, verify archive contents and metadata, and do not assume Unity/ThunderKit staging paths apply.
+- A successful compile or archive check does not prove runtime compatibility. Report the game/Redux build actually used when known, and separately call out pending in-game tests.
 
 ### Linux + Redux setup troubleshooting notes
 
@@ -135,15 +163,15 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 
 ## 3) Prepare project files for code tooling
 
-- Open the project in the required Unity version once.
-- Ensure Unity generates `.csproj` files from `.asmdef` definitions.
-- If `dotnet build` fails due to missing `.csproj`, treat it as an environment setup blocker, not a code error.
-- If setup requires it, run the Redux automated import in batch mode and verify `redux-setup-status.txt` reaches `done|` before attempting CLI builds.
+- For Unity projects, open the project in the required Unity version once and ensure Unity generates `.csproj` files from `.asmdef` definitions.
+- If a Unity project's `dotnet build` fails due to missing generated `.csproj` files, treat it as an environment setup blocker, not a code error. If needed, run the Redux automated import and verify `redux-setup-status.txt` reaches `done|` first.
+- For standalone .NET mods, use the existing project file and matching game assemblies; Unity-generated project files and Redux editor import are not prerequisites.
 
 ## 4) Analyze mod structure before changes
 
 Map the code and content layout:
 
+- Identify which layers actually exist; a standalone UI mod may have no gameplay modules, patches, localization, or asset pipeline.
 - **Plugin entrypoint**: mod bootstrap, config values, global constants.
 - **Gameplay modules**: part modules and data modules controlling simulation logic.
 - **Patch layer**: Lua/definition patches that inject resources, modules, and formulas.

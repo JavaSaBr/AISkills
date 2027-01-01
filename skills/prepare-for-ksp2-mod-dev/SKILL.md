@@ -7,6 +7,18 @@ description: Prepare a Kerbal Space Program 2 mod repo for development and analy
 
 Use this skill when you need to onboard into a KSP2 mod repository, set up a working local environment, and identify where to implement or debug a change safely.
 
+## 0) Create AGENTS.md first (mandatory for new mods)
+
+- For any new mod repo, create a root `AGENTS.md` before deep work.
+- Keep it short and practical so future context refreshes are fast.
+- Include at minimum:
+  - Unity version + SDK snapshot currently in use
+  - top-level project layout (code, definitions, pipelines, utilities, logs)
+  - canonical build/deploy command(s) and expected artifact path
+  - known platform-specific hooks/workarounds (especially Linux/headless)
+  - release/version bump touchpoints (all files that must stay in sync)
+- Keep file paths mod-agnostic with placeholders where possible (for example `Assets/<ModName>/...`) and add concrete examples when helpful.
+
 ## 1) Confirm scope and baseline
 
 - Identify the user goal (bug fix, feature, balance change, compatibility update).

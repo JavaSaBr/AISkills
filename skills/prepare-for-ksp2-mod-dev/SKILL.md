@@ -82,7 +82,21 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - **ThunderKit path errors using Windows paths on Linux**
   - Fix machine-specific paths (for example `GamePath`) and replace Windows separators in manifest staging paths where needed.
 - **Deploy pipeline appears stuck in headless mode**
-  - Check `Logs/Editor.log` for current stage; if artifacts are already produced and Unity does not exit, stop the process and package from generated outputs.
+  - Prefer a dedicated batch runner script to execute deploy deterministically:
+    - `Assets/Utilities/Editor/RunDeployPipeline.cs`
+    - Run with Unity batch mode and `-executeMethod Utilities.Editor.RunDeployPipeline.Execute`.
+  - Verify completion in ThunderKit pipeline log assets (`Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset`) and confirm entries for:
+    - `StageAssemblies`
+    - `Zip`
+    - `Finished execution`
+- **`Assembly-CSharp*.dll` FileNotFound during deploy/build steps**
+  - Root cause is usually tooling assumptions (ThunderKit/SDK legacy assembly copy hooks), not mod assembly naming.
+  - Use a project-level compatibility hook to auto-materialize legacy files before compile:
+    - `Assets/Utilities/Editor/EnsureLegacyAssemblyCSharp.cs`
+    - Hook points: `CompilationPipeline.compilationStarted` and `EditorApplication.delayCall`
+    - Source: `Packages/**/Assembly-CSharp*.dll`
+    - Target: `Library/ScriptAssemblies/Assembly-CSharp*.dll`
+  - This replaces manual one-off copying and keeps clean/headless runs stable.
 - **Fallback packaging when zip step does not complete**
   - Stage:
     - `ThunderKit/Libraries/KerbalLifeSupportSystem.dll` (+ `.pdb`)

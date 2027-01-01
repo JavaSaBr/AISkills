@@ -4,7 +4,9 @@ A personal catalog of skills to collect and improve for AI agents.
 
 ## Catalog
 
-No skills have been added yet.
+- [generate-branch-summary](skills/generate-branch-summary/SKILL.md)
+- [prepare-for-ksp2-mod-dev](skills/prepare-for-ksp2-mod-dev/SKILL.md)
+- [review-ksp2r-mod](skills/review-ksp2r-mod/SKILL.md)
 
 ## Adding a skill
 

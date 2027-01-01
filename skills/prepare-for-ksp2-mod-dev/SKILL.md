@@ -97,6 +97,12 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
     - Source: `Packages/**/Assembly-CSharp*.dll`
     - Target: `Library/ScriptAssemblies/Assembly-CSharp*.dll`
   - This replaces manual one-off copying and keeps clean/headless runs stable.
+- **Addressables metadata missing in final zip (`catalog.json`, `catalog.hash`, `settings.json`, `AddressablesLink/link.xml`)**
+  - Cause: `StageAddressablesGroups` stages Windows bundle output, while metadata files may be generated under `Library/com.unity.addressables/aa/Linux` on Linux hosts.
+  - Fix: add a dedicated pipeline job to copy metadata files into `Deploy/<mod>/addressables` before `StageAssemblies`/`Zip`:
+    - `Assets/Utilities/Editor/StageAddressablesMetadata.cs`
+    - Insert this job in `Assets/KerbalLifeSupportSystem/Pipelines/Deploy to Zip File.asset` after `StageAddressablesGroups`.
+  - Verify in `Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset` that the stage reports copied metadata files and zip includes all expected addressables metadata entries.
 - **Fallback packaging when zip step does not complete**
   - Stage:
     - `ThunderKit/Libraries/KerbalLifeSupportSystem.dll` (+ `.pdb`)

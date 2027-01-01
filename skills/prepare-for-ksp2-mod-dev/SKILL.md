@@ -40,11 +40,22 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - Confirm the Unity version from `ProjectSettings/ProjectVersion.txt` appears in `unity editors` output before starting work.
 - If the repo does not pin an SDK with `global.json`, use a current LTS SDK by default and add side-by-side SDKs only when tooling compatibility requires them.
 
+### Linux + Redux setup troubleshooting notes
+
+- When importing KSP2 into the editor, expect a two-phase setup (`import` then `pipeline`) and track it via `redux-setup-status.txt`.
+- If setup loops or stalls, check `Logs/Editor.log` for the current import step and exception.
+- Common blockers and fixes:
+  - **Stale game path** in `Assets/ThunderKitSettings/ThunderKitSettings.asset` (often a Windows path): set `GamePath` to your local KSP2 install directory.
+  - **Editor/player version mismatch** (for example editor `6000.6.0` vs game player `6000.6.8`): install/use a matching Unity editor patch version before continuing.
+  - **Windows-only import step on Linux** (`Get Bitness`): disable that importer when it throws OS compatibility errors.
+- Keep any local, machine-specific setup edits isolated and review them before commit.
+
 ## 3) Prepare project files for code tooling
 
 - Open the project in the required Unity version once.
 - Ensure Unity generates `.csproj` files from `.asmdef` definitions.
 - If `dotnet build` fails due to missing `.csproj`, treat it as an environment setup blocker, not a code error.
+- If setup requires it, run the Redux automated import in batch mode and verify `redux-setup-status.txt` reaches `done|` before attempting CLI builds.
 
 ## 4) Analyze mod structure before changes
 

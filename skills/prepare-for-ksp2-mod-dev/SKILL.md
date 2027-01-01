@@ -30,6 +30,11 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - https://docs.unity.com/en-us/hub/install-hub-linux
 - Install .NET from Microsoft’s official Ubuntu instructions:
   - https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install?tabs=dotnet11&pivots=os-linux-ubuntu-2604
+- Install Visual Studio Code (or another supported IDE) and wire it into Unity:
+  - Install VS Code on Linux (for example `sudo snap install code --classic`).
+  - Install Unity IDE integration package for your editor (for VS Code: `com.unity.ide.vscode`).
+  - In Unity: `Edit -> Preferences -> External Tools`, set External Script Editor to VS Code (example path: `/snap/bin/code`).
+  - Regenerate project files, then run `Assets -> Open C# Project` once.
 - Verify installation with:
   - `dotnet --info`
   - `dotnet --list-sdks`
@@ -49,6 +54,41 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - **Editor/player version mismatch** (for example editor `6000.6.0` vs game player `6000.6.8`): install/use a matching Unity editor patch version before continuing.
   - **Windows-only import step on Linux** (`Get Bitness`): disable that importer when it throws OS compatibility errors.
 - Keep any local, machine-specific setup edits isolated and review them before commit.
+
+### Progress checklist (validated in practice)
+
+- Tooling verification:
+  - Unity Hub/CLI detected and usable.
+  - Required Unity editor patch installed (example: `6000.6.8f1`).
+  - .NET SDK detected (`dotnet --list-sdks`).
+- Redux setup verification:
+  - Automated setup reaches `redux-setup-status.txt = done|`.
+  - If compile errors mention missing editor APIs from game assemblies, check SDK snapshot compatibility and update `ksp2redux.sdk` to a matching published snapshot when needed.
+- Build verification expectations:
+  - A successful Unity batch open/compile does **not** guarantee `.csproj` generation.
+  - `dotnet build <solution>.sln` requires generated `.csproj` files; if missing, open in Unity GUI and generate IDE project files first.
+  - On first run in a new editor patch, accept Unity software terms once in GUI to avoid headless startup blockers.
+
+### Issue -> resolution quick reference
+
+- **`dotnet` missing on Linux**
+  - Install .NET SDK from Microsoft Ubuntu docs, then verify with `dotnet --list-sdks`.
+- **Missing `.csproj` files / no buildable solution from CLI**
+  - Install and configure an IDE in Unity (for example VS Code + `com.unity.ide.vscode`), set External Script Editor, regenerate project files, then use generated `.csproj` builds.
+- **KSP2/Redux API compile mismatches after game/editor update**
+  - Align `ksp2redux.sdk` with a newer published snapshot compatible with the imported game data (example migration: `0.2.9-26w44a` -> `0.2.9-26w47a`).
+- **Redux import loop with Windows-only steps on Linux**
+  - Disable the failing importer step (for example `Get Bitness`) and rerun setup.
+- **ThunderKit path errors using Windows paths on Linux**
+  - Fix machine-specific paths (for example `GamePath`) and replace Windows separators in manifest staging paths where needed.
+- **Deploy pipeline appears stuck in headless mode**
+  - Check `Logs/Editor.log` for current stage; if artifacts are already produced and Unity does not exit, stop the process and package from generated outputs.
+- **Fallback packaging when zip step does not complete**
+  - Stage:
+    - `ThunderKit/Libraries/KerbalLifeSupportSystem.dll` (+ `.pdb`)
+    - `Assets/KerbalLifeSupportSystem/Copied/*`
+    - `Assets/DoNotDistribute/aa/*` into `Deploy/<mod>/addressables`
+  - Archive `Deploy/<mod>` into `Deploy/<mod>.zip`.
 
 ## 3) Prepare project files for code tooling
 

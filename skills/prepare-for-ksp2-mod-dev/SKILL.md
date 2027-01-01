@@ -83,8 +83,8 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - Fix machine-specific paths (for example `GamePath`) and replace Windows separators in manifest staging paths where needed.
 - **Deploy pipeline appears stuck in headless mode**
   - Prefer a dedicated batch runner script to execute deploy deterministically:
-    - `Assets/Utilities/Editor/RunDeployPipeline.cs`
-    - Run with Unity batch mode and `-executeMethod Utilities.Editor.RunDeployPipeline.Execute`.
+    - For example: `Assets/Utilities/Editor/RunDeployPipeline.cs`
+    - Run with Unity batch mode and your project’s execute method (for example `-executeMethod Utilities.Editor.RunDeployPipeline.Execute`).
   - Verify completion in ThunderKit pipeline log assets (`Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset`) and confirm entries for:
     - `StageAssemblies`
     - `Zip`
@@ -92,7 +92,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - **`Assembly-CSharp*.dll` FileNotFound during deploy/build steps**
   - Root cause is usually tooling assumptions (ThunderKit/SDK legacy assembly copy hooks), not mod assembly naming.
   - Use a project-level compatibility hook to auto-materialize legacy files before compile:
-    - `Assets/Utilities/Editor/EnsureLegacyAssemblyCSharp.cs`
+    - For example: `Assets/Utilities/Editor/EnsureLegacyAssemblyCSharp.cs`
     - Hook points: `CompilationPipeline.compilationStarted` and `EditorApplication.delayCall`
     - Source: `Packages/**/Assembly-CSharp*.dll`
     - Target: `Library/ScriptAssemblies/Assembly-CSharp*.dll`
@@ -100,14 +100,25 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - **Addressables metadata missing in final zip (`catalog.json`, `catalog.hash`, `settings.json`, `AddressablesLink/link.xml`)**
   - Cause: `StageAddressablesGroups` stages Windows bundle output, while metadata files may be generated under `Library/com.unity.addressables/aa/Linux` on Linux hosts.
   - Fix: add a dedicated pipeline job to copy metadata files into `Deploy/<mod>/addressables` before `StageAssemblies`/`Zip`:
-    - `Assets/Utilities/Editor/StageAddressablesMetadata.cs`
-    - Insert this job in `Assets/KerbalLifeSupportSystem/Pipelines/Deploy to Zip File.asset` after `StageAddressablesGroups`.
+    - For example: `Assets/Utilities/Editor/StageAddressablesMetadata.cs`
+    - Insert this job in your deploy pipeline asset (for example `Assets/<ModName>/Pipelines/Deploy to Zip File.asset`) after `StageAddressablesGroups`.
   - Verify in `Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset` that the stage reports copied metadata files and zip includes all expected addressables metadata entries.
+- **Bundle version bump before release**
+  - Keep mod version consistent across all release metadata files:
+    - `Assets/<ModName>/swinfo.json` (`"version"`)
+    - `Assets/<ModName>/<ModName>.asset` (`version`)
+    - `Assets/<ModName>/Pipelines/Build for Editor Manifest.asset` (`Version`)
+    - `Assets/<ModName>/Pipelines/Build for Player Manifest.asset` (`Version`)
+    - `Assets/<ModName>/Pipelines/Deploy to Zip File Manifest.asset` (`Version`)
+    - (Example: replace `<ModName>` with `KerbalLifeSupportSystem`.)
+  - Use a patch bump for fixes/workarounds only (for example `0.8.0` -> `0.8.1`), then rebuild the deploy zip.
+  - Verify the bundled `swinfo.json` inside `Deploy/<mod>.zip` contains the bumped version.
 - **Fallback packaging when zip step does not complete**
   - Stage:
-    - `ThunderKit/Libraries/KerbalLifeSupportSystem.dll` (+ `.pdb`)
-    - `Assets/KerbalLifeSupportSystem/Copied/*`
+    - `ThunderKit/Libraries/<ModAssembly>.dll` (+ optional `.pdb`)
+    - `Assets/<ModName>/Copied/*`
     - `Assets/DoNotDistribute/aa/*` into `Deploy/<mod>/addressables`
+    - (Example: `<ModAssembly>` can match `<ModName>` but confirm per repo.)
   - Archive `Deploy/<mod>` into `Deploy/<mod>.zip`.
 
 ## 3) Prepare project files for code tooling

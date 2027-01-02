@@ -22,7 +22,13 @@ Use this skill when reviewing a KSP2 Redux mod or a scoped change. Focus on the 
 - For UI editing, check whether frame refreshes overwrite focused fields, whether changes are committed at the intended time, and whether formatting or step calculations lose meaningful precision.
 - Trace both direct edits and increment/decrement controls through validation and commit paths. Check focus changes and active vessel or node switches so pending input cannot update the wrong state.
 - Verify API and asset assumptions against the targeted Redux/Unity version when possible. Treat reflection, private fields, object names, and fallback paths as compatibility risks only when a concrete failure can be explained.
-- For resource UI checks, verify the full chain: resource definition (`isVisible`, `isTweakable`, abbreviation, icon key), container presence/capacity on vessels/EVA, consumer/producer formulas, and Addressables icon-key resolution. Check both short and full-path icon keys when logs suggest key-shape mismatch.
+
+### Resource definitions and stock HUD icons
+
+- Distinguish the resource provider from mods that consume it. A content-only provider can ship Lua patches and Addressables without a runtime DLL. For `PM.Resources:Patch(...)`, the argument names the patch; check `:Named(...)` or other filters because the default matches every resource.
+- Separate a missing consumables row from a missing sprite. For rows, inspect the effective definition (`NonStageable`, `isVisible`, `isTweakable`, abbreviation), vessel/EVA container capacity and relevant formulas. `NonStageable` does not select the icon or implement consumption.
+- For icons, check **both** the preload label and lookup address. In the [observed Redux HUD flow](../../docs/ksp2-mod-dev-spec.md#native-hud-icon-preloading-with-ui_sprite), `ui_sprite` preloads sprites; `preload` targets GameObjects. Verify the packaged catalog includes a `UnityEngine.Sprite` under `ui_sprite` at the exact `resourceIconAssetAddress`. A PNG or `Texture2D` alone is insufficient. Do not assume a filename aliases a full asset path.
+- Check whether a consumer's manual preloading or campaign-time overrides mask a provider defect. Before recommending removal, verify that supported provider versions supply the required keys and labels. A failed fallback lookup alone does not prove that the HUD failed to render.
 
 ## 3) Review performance
 
@@ -36,6 +42,7 @@ Use this skill when reviewing a KSP2 Redux mod or a scoped change. Focus on the 
 - Check existing tests and reproduce high-confidence cases with the smallest practical test. For pure logic, isolated checks may be sufficient; distinguish results from the actual Unity/game runtime.
 - Include relevant boundary cases, such as zero, negative and non-finite numbers, large inputs, multiple locales, changing simulation state, and time-warp transitions. Use only cases applicable to the code under review.
 - For cross-mod integrations, capture and cite runtime logs that show who emitted the failing call (for example `AssetProvider` sprite key failures) and whether the key belongs to this mod or a dependency.
+- When investigating stale assets, compare installed patches and catalogs with the intended archive, not just version numbers. If an isolated test setup is available, check the flight HUD on a vessel carrying the resource with consumer workarounds disabled.
 - Inspect build and test targets before running them: a build may deploy into the game installation. Avoid changing game files or persistent project files during a review; use temporary test artifacts and clean them up.
 - Record what was actually tested, the runtime and game version if known, and any missing tooling, profiling, or in-game validation. Do not present an unverified assumption as a reproduced defect.
 

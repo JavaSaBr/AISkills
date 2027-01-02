@@ -104,7 +104,17 @@ For new resources, see [the Oxygen definition and Lua helpers](https://github.co
 | `NonStageable`, `resourceIconAssetAddress` | Oxygen and Food set the flag and use full Addressables sprite keys. Preserve the field casing. |
 | `vfxFuelType` | Examples include `"Pressurized"` for Oxygen and `"NoFuel"` for Food. |
 
-### Runtime C# lookup and icon loading
+### Native HUD icon preloading with `ui_sprite`
+
+**Confirmed in flight:** Food, Water and Oxygen displayed their icons in the consumables panel with Life Support's sprite preloading and campaign-time resource overrides disabled. CommunityResources handled this through Lua and Addressables alone, without a runtime DLL.
+
+In the tested Redux build, `LoadUIAssets` calls `AssetProvider.LoadByLabel<UnityEngine.Sprite>` with `ui_sprite`. The flight HUD's `ResourceInfoDataContext` then calls `AssetProvider.Get<UnityEngine.Sprite>` with `resourceIconAssetAddress` to retrieve an already loaded sprite. The **label** controls preloading; the **address** selects the icon. The separate `preload` label loads GameObjects, not sprites.
+
+1. In the resource provider's Unity project, register the `ui_sprite` label and assign it to each icon entry. Include addresses and labels in the group's catalog.
+2. Set `resourceIconAssetAddress` to the exact sprite address. CommunityResources uses the full Water path shown above. The filename `CR_ICO_Water.png` alone produced `InvalidKeyException` because it was not a registered key.
+3. Rebuild Addressables and verify that `ui_sprite` includes a `UnityEngine.Sprite` at each expected address in the packaged catalog. A `Texture2D` entry alone is insufficient. Test in flight without consumer-side preloading so it cannot mask a missing label.
+
+### Runtime C# resource lookup
 
 Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 
@@ -113,11 +123,7 @@ Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 - `GetDefinitionData(ResourceDefinitionID)`
 - `UpdateCacheIfDirty(bool)` and `FreezeAndCacheDefinitionValues()` (observed via reflection/private surface)
 
-In one mod, `resourceIconAssetAddress`, `isVisible`, and `isTweakable` were enforced for Food/Water/Oxygen at campaign load so stock UI panels could resolve icons and show resources consistently.
-
-Use the exact key registered for `UnityEngine.Sprite` in the target catalog. The CommunityResources catalog contains the full Water path shown above, not the filename `CR_ICO_Water.png`. Life Support logged `InvalidKeyException` for the short name. A PNG's presence in the project does not make its filename an Addressables key.
-
-Practical pattern: preload candidate sprite keys early in `OnInitialized()`, keep successful handles alive, then set `resourceIconAssetAddress` to a resolved loaded key. Treat private field/reflection paths (for example resource definition wrappers) as version-sensitive compatibility risk.
+Life Support previously preloaded sprites in `OnInitialized()` and attempted to override `resourceIconAssetAddress`, `isVisible` and `isTweakable` at campaign load. These were compatibility workarounds, not requirements for consuming resources. Prefer fixing the provider's definitions and catalog before using version-sensitive reflection to modify cached resource data.
 
 ## Part modules and resource flow API (observed)
 

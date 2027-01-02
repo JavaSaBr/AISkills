@@ -42,7 +42,9 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - This section applies to Unity projects using the Unity Package Manager SDK. Standalone projects may instead compile directly against assemblies supplied by the target game installation.
 - Check the current SDK version in:
   - `Packages/manifest.json` (`"ksp2redux.sdk": "<version>"`)
-  - `Packages/packages-lock.json` (resolved lock version)
+  - `Packages/packages-lock.json` (resolved version after Unity restores packages; the file may be ignored)
+- Older projects may pin `ksp2community.ksp2unitytools` to a Git tag (for example `https://github.com/KSP2Redux/SDK.git#26w39a`). Check the dependency itself, not `project.info` or a UITK tag.
+- Missing `KSP.*` types before game import do not establish SDK incompatibility. Verify the imported assemblies first, then compile without `-ignoreCompilerErrors`. If SDK code still references missing or forwarded game APIs, check compatibility. When migrating, **replace** the legacy Git dependency with `ksp2redux.sdk` rather than loading both.
 - Ensure the KSP2 Redux scoped registry exists in `Packages/manifest.json`:
   - `url: https://upm.ksp2redux.org`
   - `scopes: ["ksp2redux"]`
@@ -87,13 +89,26 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 
 ### Linux + Redux setup troubleshooting notes
 
-- When importing KSP2 into the editor, expect a two-phase setup (`import` then `pipeline`) and track it via `redux-setup-status.txt`.
-- If setup loops or stalls, check `Logs/Editor.log` for the current import step and exception.
-- Common blockers and fixes:
-  - **Stale game path** in `Assets/ThunderKitSettings/ThunderKitSettings.asset` (often a Windows path): set `GamePath` to your local KSP2 install directory.
-  - **Editor/player version mismatch** (for example editor `6000.6.0` vs game player `6000.6.8`): install/use a matching Unity editor patch version before continuing.
-  - **Windows-only import step on Linux** (`Get Bitness`): disable that importer when it throws OS compatibility errors.
-- Keep any local, machine-specific setup edits isolated and review them before commit.
+- Compare the game's Unity player version (for example in `KSP2_x64_Data/globalgamemanagers`) with `ProjectSettings/ProjectVersion.txt`. If they differ, agree on the target before upgrading the project or changing packages.
+- Check the project's setup runner before using these commands. For `ReduxAutomatedSetup` templates, inspect `Assets/ThunderKitSettings/` with Unity closed:
+  - `ThunderKitSettings.asset`: some runners only use `-redux-ksp2` if `GamePath` is empty. Clear a stale path locally; do not commit installation paths.
+  - `ImportConfiguration.asset`: a completed `configurationIndex` can report `import-done|` without importing anything. If the game package is missing and restarting from scratch, reset the index to `-1` and clear stale `redux-setup-status.txt`. Preserve the status file between phases.
+  - If `Get Bitness` is Windows-only, confirm the game is 64-bit and `Is64Bit` is set before disabling that step on Linux.
+
+Example from the project root, with `UNITY` set to the editor executable and `KSP2` to the game directory. Omit `-quit`: the runner exits after each phase.
+
+```sh
+"$UNITY" -batchmode -nographics -projectPath "$PWD" -redux-run-setup \
+  -redux-ksp2="$KSP2/KSP2_x64.exe" -ignoreCompilerErrors -disable-assembly-updater
+```
+
+Before relaunching, check for `import-done|` **and** the expected imported game assemblies (for example `Packages/KSP2_x64/Ksp2Redux.dll`). Run the data pipeline in a fresh editor process without suppressing compiler errors:
+
+```sh
+"$UNITY" -batchmode -nographics -projectPath "$PWD" -redux-run-setup -disable-assembly-updater
+```
+
+Verify `done|` in the status file, `Finished execution` in the latest ThunderKit import log (for example `Assets/ThunderKitSettings/Logs/ImportKsp2ToEditor/`), and the expected outputs. For stalls, inspect the Unity editor log (use `-logFile` to choose a path). Review generated project, package and ThunderKit settings changes before committing.
 
 ### Progress checklist (validated in practice)
 
@@ -106,7 +121,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - If compile errors mention missing editor APIs from game assemblies, check SDK snapshot compatibility and update `ksp2redux.sdk` to a matching published snapshot when needed.
 - Build verification expectations:
   - A successful Unity batch open/compile does **not** guarantee `.csproj` generation.
-  - `dotnet build <solution>.sln` requires generated `.csproj` files; if missing, open in Unity GUI and generate IDE project files first.
+  - Build the generated solution (`dotnet build <solution>.sln` or `dotnet build <solution>.slnx` with a compatible SDK). If `.csproj` files are missing, generate IDE project files in Unity first. This checks C# compilation, not packaging.
   - On first run in a new editor patch, accept Unity software terms once in GUI to avoid headless startup blockers.
 
 ### Issue -> resolution quick reference
@@ -126,7 +141,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
     - For example: `Assets/Utilities/Editor/RunDeployPipeline.cs`
     - Run with Unity batch mode and your project’s execute method (for example `-executeMethod Utilities.Editor.RunDeployPipeline.Execute`).
   - Verify completion in ThunderKit pipeline log assets (`Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset`) and confirm entries for:
-    - `StageAssemblies`
+    - `StageAssemblies` only if the pipeline stages a mod assembly; for content-only mods check the configured stages such as `StageFolder`, `StageGeneratedTextAssets` and `StageAddressablesGroups`
     - `Zip`
     - `Finished execution`
 - **`Assembly-CSharp*.dll` FileNotFound during deploy/build steps**
@@ -163,7 +178,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 - **Bundle version bump before release**
   - Keep mod version consistent across all release metadata files:
     - `Assets/<ModName>/swinfo.json` (`"version"`)
-    - `Assets/<ModName>/<ModName>.asset` (`version`)
+    - The actual metadata asset, e.g. `Assets/<ModName>/swinfo.asset` or `Assets/<ModName>/<ModName>.asset` (`version`)
     - `Assets/<ModName>/Pipelines/Build for Editor Manifest.asset` (`Version`)
     - `Assets/<ModName>/Pipelines/Build for Player Manifest.asset` (`Version`)
     - `Assets/<ModName>/Pipelines/Deploy to Zip File Manifest.asset` (`Version`)
@@ -172,7 +187,8 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
   - Verify the bundled `swinfo.json` inside `Deploy/<mod>.zip` contains the bumped version.
 - **Fallback packaging when zip step does not complete**
   - Stage:
-    - `ThunderKit/Libraries/<ModAssembly>.dll` (+ optional `.pdb`)
+    - `ThunderKit/Libraries/<ModAssembly>.dll` (+ optional `.pdb`) only for mods with a runtime assembly
+    - Generated metadata such as `swinfo.json` if not already in the copied files
     - `Assets/<ModName>/Copied/*`
     - `Assets/DoNotDistribute/aa/*` into `Deploy/<mod>/addressables`
     - (Example: `<ModAssembly>` can match `<ModName>` but confirm per repo.)
@@ -189,6 +205,7 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
 Map the code and content layout:
 
 - Identify which layers actually exist; a standalone UI mod may have no gameplay modules, patches, localization, or asset pipeline.
+- **Content-only Unity mods** may have editor `.asmdef` files but no runtime plugin. Trace Lua patches (for example `Copied/Patches/`) to localization keys and icon addresses in Addressables groups. Verify these assets in the package rather than expecting a mod DLL.
 - **Plugin entrypoint**: mod bootstrap, config values, global constants.
 - **Gameplay modules**: part modules and data modules controlling simulation logic.
 - **Patch layer**: Lua/definition patches that inject resources, modules, and formulas.

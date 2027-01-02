@@ -49,7 +49,7 @@ See the [example metadata](https://github.com/JavaSaBr/Astrogation/blob/94adac11
 
 Source: [mod entrypoint](https://github.com/JavaSaBr/Astrogation/blob/94adac118e3197c64f005c3c728fb501b39f0692/src/Astrogation.cs).
 
-Additional observed lifecycle hooks in another mod include `OnCampaignLoaded()` and `OnCampaignUnloading()` for campaign-scoped registration and cleanup (for example appbar buttons and campaign-time resource definition patching). `SWConfiguration.Bind(this)` and config attributes from `SpaceWarp2.API.Configuration` were used to expose runtime settings such as multipliers.
+Additional observed lifecycle hooks in another mod include `OnCampaignLoaded()` and `OnCampaignUnloading()` for campaign-scoped registration and cleanup (for example appbar buttons and scene-level subscriptions). `SWConfiguration.Bind(this)` and config attributes from `SpaceWarp2.API.Configuration` were used to expose runtime settings such as multipliers.
 
 ## UI Toolkit windows and flight AppBar
 
@@ -83,7 +83,7 @@ CommunityResources ships Lua scripts under `Patches/`, localization and Addressa
 - `PM.Resources:NewResource(name, callback)` queues a new plain resource. The callback receives `ResourceUserData`, which exposes the definition's inner `data` fields directly as `r.<field>`, not `r.data.<field>`.
 - `PM.Resources:Patch(patchName)` registers a patch **named within the mod**, not a resource selector. It matches every resource by default. Use `:Named("Water")` for an exact target or `*` and `?` for wildcard matching, then `:Do(callback)` to change only the intended fields.
 
-**Confirmed in flight with the CommunityResources `0.3.1` test build:** Water appeared with its icon in the consumables panel. The stock definition already had an icon address and `NonStageable = false`. The following patch in `Patches/liquids.lua` overrides both fields without changing Water's physical properties, flow mode or the separate WasteWater resource:
+**Confirmed in flight with a CommunityResources `0.3.2+` test build:** Water appeared with its icon in the consumables panel. The stock definition already had an icon address and `NonStageable = false`. The following patch in `Patches/liquids.lua` overrides both fields without changing Water's physical properties, flow mode or the separate WasteWater resource:
 
 ```lua
 PM.Resources:Patch("MakeWaterNonStageable"):Named("Water"):Do(function(r)
@@ -114,7 +114,7 @@ In the tested Redux build, `LoadUIAssets` calls `AssetProvider.LoadByLabel<Unity
 2. Set `resourceIconAssetAddress` to the exact sprite address. CommunityResources uses the full Water path shown above. The filename `CR_ICO_Water.png` alone produced `InvalidKeyException` because it was not a registered key.
 3. Rebuild Addressables and verify that `ui_sprite` includes a `UnityEngine.Sprite` at each expected address in the packaged catalog. A `Texture2D` entry alone is insufficient. Test in flight without consumer-side preloading so it cannot mask a missing label.
 
-### Runtime C# resource lookup
+### Runtime C# resource lookup (optional compatibility layer)
 
 Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 
@@ -123,7 +123,9 @@ Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 - `GetDefinitionData(ResourceDefinitionID)`
 - `UpdateCacheIfDirty(bool)` and `FreezeAndCacheDefinitionValues()` (observed via reflection/private surface)
 
-Life Support previously preloaded sprites in `OnInitialized()` and attempted to override `resourceIconAssetAddress`, `isVisible` and `isTweakable` at campaign load. These were compatibility workarounds, not requirements for consuming resources. Prefer fixing the provider's definitions and catalog before using version-sensitive reflection to modify cached resource data.
+Life Support previously preloaded sprites in `OnInitialized()` and attempted to override `resourceIconAssetAddress`, `isVisible` and `isTweakable` at campaign load. These were compatibility workarounds, not requirements for consuming resources. After provider-side fixes were validated, the workaround was removed and the consumer mod relied on provider ownership (`CommunityResources >= 0.3.2`) for icon registration/loading.
+
+Recommendation: treat consumer-side resource-definition mutation as a short-term diagnostic path only; prefer provider-side Lua + Addressables fixes for durable behavior.
 
 ## Part modules and resource flow API (observed)
 

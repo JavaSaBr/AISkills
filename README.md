@@ -8,6 +8,12 @@ A personal catalog of skills to collect and improve for AI agents.
 - [prepare-for-ksp2-mod-dev](skills/prepare-for-ksp2-mod-dev/SKILL.md)
 - [review-ksp2r-mod](skills/review-ksp2r-mod/SKILL.md)
 
+## Specifications
+
+The `docs/` directory contains reference specifications for use alongside skills:
+
+- [KSP2 Redux mod API: observed reference](docs/ksp2-mod-dev-spec.md)
+
 ## Adding a skill
 
 Create a directory for the skill under `skills/` and add a `SKILL.md` file.

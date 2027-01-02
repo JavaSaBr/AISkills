@@ -1,3 +1,8 @@
+---
+name: generate-branch-summary
+description: Summarize the meaningful changes in a feature or fix branch in a root-level summary.md file.
+---
+
 # generate-branch-summary
 
 Generate a concise, well-structured summary of a feature/fix branch for a repository.

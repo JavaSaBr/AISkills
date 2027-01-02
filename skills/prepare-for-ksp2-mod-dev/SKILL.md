@@ -143,6 +143,23 @@ Use this skill when you need to onboard into a KSP2 mod repository, set up a wor
     - For example: `Assets/Utilities/Editor/StageAddressablesMetadata.cs`
     - Insert this job in your deploy pipeline asset (for example `Assets/<ModName>/Pipelines/Deploy to Zip File.asset`) after `StageAddressablesGroups`.
   - Verify in `Assets/ThunderKitSettings/Logs/Deploy to Zip File/Log *.asset` that the stage reports copied metadata files and zip includes all expected addressables metadata entries.
+- **Stock UI shows resource abbreviations (`O2`, `FD`) instead of icons**
+  - This is usually not a localization bug; these abbreviations come from resource definitions (for example CommunityResources patch keys).
+  - Check `resourceIconAssetAddress` in effective resource definitions and confirm the icon key exists in loaded Addressables catalogs.
+- **`AssetProvider is unable to Get asset of type UnityEngine.Sprite ... hasn't been loaded yet` for resource icons**
+  - Root cause is often load timing or key-shape mismatch, not missing PNG files.
+  - Preload resource icon sprites early (during mod initialization) and keep handles alive.
+  - Support both key formats when integrating CommunityResources-style assets:
+    - short key (example: `CR_ICO_Water.png`)
+    - full asset path key (example: `Assets/CommunityResources/Resource Icons/CR_ICO_Water.png`)
+  - After preload, assign the resolved key back into `resourceIconAssetAddress` for each relevant resource.
+- **One consumable (commonly Water) missing from stock consumables panel while others appear**
+  - Treat as a resource-definition state/cache issue first, not only UI rendering.
+  - At campaign load, enforce for each LS input resource:
+    - `isVisible = true`
+    - `isTweakable = true`
+    - `resourceIconAssetAddress` set to a preloaded icon key
+  - If direct definition-data writes do not stick, update the resource-definition wrapper/cache representation and force cache refresh/freeze through available API methods.
 - **Bundle version bump before release**
   - Keep mod version consistent across all release metadata files:
     - `Assets/<ModName>/swinfo.json` (`"version"`)

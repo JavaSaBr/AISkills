@@ -51,6 +51,8 @@ Source: [mod entrypoint](https://github.com/JavaSaBr/Astrogation/blob/94adac118e
 
 Additional observed lifecycle hooks in another mod include `OnCampaignLoaded()` and `OnCampaignUnloading()` for campaign-scoped registration and cleanup (for example appbar buttons and scene-level subscriptions). `SWConfiguration.Bind(this)` and config attributes from `SpaceWarp2.API.Configuration` were used to expose runtime settings such as multipliers.
 
+Keep transient state (vessel references, cached rows, pending UI updates) separate from saved simulation state. In KerbalLifeSupportSystem (KLSS) `0.8.4`, campaign load and unload reset these caches. A `Game.Messages.PersistentSubscribe<GameLoadFinishedMessage>` handler also resets them after a load attempt, including quickload; unsubscribe on campaign unload. Do not replace restored crew history or restart elapsed timers when clearing caches.
+
 ## UI Toolkit windows and flight AppBar
 
 In the observed `UitkForKsp2.API` version, a programmatic window can be created with a supplied `VisualElement`:
@@ -127,6 +129,38 @@ Life Support previously preloaded sprites in `OnInitialized()` and attempted to 
 
 Recommendation: treat consumer-side resource-definition mutation as a short-term diagnostic path only; prefer provider-side Lua + Addressables fixes for durable behavior.
 
+### Flight HUD: stale amounts versus missing rows
+
+**Observed in flight with KLSS `0.8.4` targeting `ksp2redux.sdk` `0.2.9-26w47a`.** The part menu, Consumables values and panel layout have different update paths. Check which one failed before changing a resource definition.
+
+- **Visible rows, frozen bars:** On an idle landed vessel or EVA suit with no active resource processes, direct container writes changed stored amounts without refreshing the HUD. The part menu listens to `ResourceContainer.ContentsChanged`; the HUD listens to `ResourceFlowRequestManager.RequestsUpdated`. After actual consumption, KLSS queues a refresh for the active vessel and calls `vessel.GetControlOwner().PartOwner.ResourceFlowRequestManager.NotifyResourceAmountsChanged()` in `LateUpdate`, once per frame across parts and warp steps. Include the final change to zero. A rounded label such as `<0.01 t` can remain unchanged even when the bar works.
+- **Only the first two rows visible after returning to the main menu:** In the same game process, the second direct-to-flight load still had five entries in the `NonStageableResources` data-context list and all three custom supplies still had `NonStageable = true`. PatchManager's `NonStageableResourcesUIController`, which expands the panel beyond two rows, was missing. Switching vessels or launching a new one did not restore it. An amount refresh does not resize the panel.
+
+**Verified workaround for the missing controller:** Register a `SpaceWarp2.API.Loading.SaveLoad` campaign action in `OnPreInitialized()`. `CampaignPhase.Content` runs before the first vessel selection; `OnCampaignLoaded()` was too late on the tested direct-to-flight path. The example uses `PatchManager.Resources` and `UnityEngine`. Pass the mod's own ID as `ModGuid`.
+
+```csharp
+SaveLoad.AddCampaignLoadAction(ModGuid, "Restore consumables HUD", CampaignPhase.Content, complete =>
+{
+    try
+    {
+        if (UnityEngine.Object.FindAnyObjectByType<NonStageableResourcesUIController>(FindObjectsInactive.Include) == null)
+            new ResourcesModule().Load();
+    }
+    catch (System.Exception e)
+    {
+        UnityEngine.Debug.LogException(e);
+    }
+    finally
+    {
+        complete();
+    }
+});
+```
+
+In the inspected build, `ResourcesModule.Load()` creates the controller if absent. Recheck its implementation on SDK upgrades; this is not a general requirement for resource mods. Avoid duplicating controllers or hard-coding the panel hierarchy and dimensions.
+
+To reproduce, compare a fresh launch with an autosave made by exiting to the menu, then load directly into flight **without restarting**. Check the rows, switch vessels and test consumption under warp. Use Unity's `Player.log` for both loads: `Ksp2-2.log` stopped at the first campaign unload in these tests. Compare `[PatchManager] Updating the Non-Stageable Resource UI` against the bound row count and controller presence.
+
 ## Part modules and resource flow API (observed)
 
 One gameplay mod uses `PartComponentModule` + `ModuleData` for simulation:
@@ -141,10 +175,14 @@ Observed resource-container calls:
 - `Part.PartOwner.ContainerGroup`
 - `GetResourceStoredUnits(resourceID)`
 - `GetResourceCapacityUnits(resourceID)`
-- `AddResourceUnits(resourceID, units)`
-- `RemoveResourceUnits(resourceID, units, deltaTime)`
+- `AddResourceUnits(resourceID, units)` takes an absolute quantity and returns the amount accepted, limited by free capacity.
+- `RemoveResourceUnits(resourceID, rate, deltaTime)` applies elapsed time and returns the amount actually removed. The two-argument overload takes an absolute quantity.
 
 This pattern was paired with formula data (`ResourceConverterFormulaDefinition`) populated by patch scripts and consumed by the module at runtime.
+
+For time warp, derive proportional outputs from actual input consumption, not requested units. Do not multiply by elapsed time twice. If a positive constant rate exhausts a supply mid-step, its depletion time is `stepStartUT + consumedUnits / rate`, not the end of the step. For transfers, distinguish the amount accepted by the destination from the amount the source had available.
+
+In the inspected Redux build, `KerbalLocationChanged` fires after roster membership changes. Use the event's Kerbal identity rather than indexing the old roster. For EVA, the suit has its own container group; on boarding, use the actual destination vessel, which may differ from the departure vessel. Check that transfers preserve crew-specific timestamps and penalties.
 
 ## Flight simulation and maneuver nodes
 
@@ -189,6 +227,7 @@ The ZIP contains `swinfo.json`, `Patches/`, `localizations/` and `addressables/`
 - Build against the target game's assemblies or a compatible SDK snapshot. A passing build verifies API compatibility for the referenced assemblies, not runtime behavior.
 - Package the files required by the particular mod. One standalone DLL-only example places its assembly and `swinfo.json` inside a named mod folder; this layout is not exclusive to standalone projects, and asset bundles and other dependencies require additional files.
 - Test initialization, flight UI, node edits, focus handling, scene transitions, time warp, and save/load where relevant. Check runtime logs and distinguish in-game results from isolated .NET tests or unmeasured performance assumptions.
+- Remove temporary per-tick sampling, UI probes and diagnostic-only state before release. Keep actionable errors and player notifications. Rebuild the distribution archive after cleanup and verify its contents, not just the local build output.
 
 ## Not yet specified
 

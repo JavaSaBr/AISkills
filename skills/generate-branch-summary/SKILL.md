@@ -30,23 +30,20 @@ One short paragraph describing:
 - the main mechanisms introduced or changed
 - no bullet points — prose only
 
-### `## Flow diagrams`
-
-Include this section only when ASCII flow diagrams add meaningful clarity to ownership transfer, lifecycle steps, protocol sequences, or cleanup paths.
-Omit the section entirely if there is nothing worth diagramming.
-
 ### `## Main changes`
 
 Group related changes into a small number of named subsections (typically 4–8).
 Each subsection should:
 - be named after the component or behavioral concern it addresses (e.g. `### Scheduled removal lifecycle`, `### TOCTOU race hardening`)
 - describe the behavioral or architectural change, not raw diff noise
+- place an ASCII diagram in that subsection when it clarifies the change; for example, show a build pipeline, ownership transfer, lifecycle, or before-and-after API flow
 - include a table for test coverage changes when multiple test files are affected
 
 ## Content rules
 
 - Focus on meaningful behavioral and architectural changes
 - Do not describe minor refactors, renames, or formatting changes
-- Do not repeat flow diagrams inline inside `## Main changes` — reference the diagram section instead
+- Put diagrams next to their related changes, not in a separate diagrams section; omit them when they do not add clarity
+- Keep diagrams concise and consistent with the actual implementation; do not duplicate them in prose
 - When describing publish or lifecycle changes, summarise ownership transfer and terminal cleanup clearly
 - If the branch is one part of a series, include only the delta introduced in this part

@@ -19,12 +19,14 @@ Use this skill when reviewing a KSP2 Redux mod or a scoped change. Focus on the 
 - Review input parsing, validation, and formatting together: empty and partial edits, culture and decimal separators, round trips, rounding, integer overflow, `NaN`/infinity, range checks, and invalid or stale values reaching game APIs.
 - Check state consistency across active vessel/node changes, save/load, scene changes, paused simulation, missing components, and lifecycle cleanup where relevant. Check whether displayed data is derived from the same authoritative state used for updates.
 - For UI editing, check whether frame refreshes overwrite focused fields, whether changes are committed at the intended time, and whether formatting or step calculations lose meaningful precision.
+- Trace both direct edits and increment/decrement controls through validation and commit paths. Check focus changes and active vessel or node switches so pending input cannot update the wrong state.
 - Verify API and asset assumptions against the targeted Redux/Unity version when possible. Treat reflection, private fields, object names, and fallback paths as compatibility risks only when a concrete failure can be explained.
 
 ## 3) Review performance
 
 - Identify work in per-frame, fixed-update, simulation, and per-vessel/part loops. Trace frequency and scaling with active vessels, parts, resources, and UI elements.
 - Look for avoidable scene-wide searches, repeated reflection, repeated parsing/formatting and allocations, redundant UI updates, logging, and duplicate expensive calculations. Consider whether caching requires invalidation when scenes or objects change.
+- Check Unity's destroyed-object "fake null" behavior when caching UI objects, sprites, and other `UnityEngine.Object` references across scene or UI recreation.
 - Distinguish an identifiable repeated cost from a measured bottleneck. Use profiling or representative measurements when available; do not claim a particular frame-rate impact without evidence.
 
 ## 4) Validate safely

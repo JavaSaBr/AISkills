@@ -2,13 +2,11 @@
 
 ## Scope and evidence
 
-This is a working reference for KSP2 **Redux** mod development, not an official or exhaustive API specification. It records APIs observed while building and testing a standalone mod against a local Redux installation. The exact KSP2, Redux SDK, Unity, and UI toolkit versions for that installation were not pinned; do not assume these signatures or assembly layouts apply to every release.
+This is a working reference for KSP2 **Redux** mod development, not an official or exhaustive API specification. It combines observations from standalone and Unity projects with the installed game's API documentation. Do not assume these signatures or assembly layouts apply to every release.
 
-The compatibility change was confirmed in-game and the flight toolbar icon was observed. Other behavior described below is based on source and compilation; it should be checked in the target game runtime.
+The standalone examples are based on [Astrogation at commit `94adac1`](https://github.com/JavaSaBr/Astrogation/tree/94adac118e3197c64f005c3c728fb501b39f0692). Its compatibility change and flight toolbar icon were confirmed in-game; the exact game and toolchain versions were not pinned.
 
-The examples are based on [Astrogation at commit `94adac1`](https://github.com/JavaSaBr/Astrogation/tree/94adac118e3197c64f005c3c728fb501b39f0692). They illustrate one mod's usage, not requirements for every mod.
-
-Sections marked **Standalone .NET** describe that development layout. The runtime APIs and packaging examples elsewhere were observed in a standalone mod, but are not necessarily exclusive to standalone projects. Sections marked **Unity project** describe the Unity editor project layout.
+The content-only example is [CommunityResources at commit `d157689`](https://github.com/JavaSaBr/CommunityMods/tree/d15768965fa59ee59cb6f5688430a03d156e1e3b/Assets/CommunityResources) (Unity `6000.6.8f1`, `ksp2redux.sdk` `0.2.9-26w47a`). These are project pins, not a game version. Unless noted, runtime behavior still needs in-game verification.
 
 ## Project and dependencies
 
@@ -78,6 +76,36 @@ Unity objects can compare equal to `null` after their native object is destroyed
 
 ## Resource definitions, icons, and Addressables keys
 
+### PatchManager Lua: create or patch a resource
+
+CommunityResources ships Lua scripts under `Patches/`, localization and Addressables without a runtime mod DLL or `main_assembly`. Its editor C# projects do not implement resource consumption. The installed game's `Ksp2Redux.xml` documents `PatchManager.Resources.ResourcesLuaModule` as `PM.Resources` in Lua.
+
+- `PM.Resources:NewResource(name, callback)` queues a new plain resource. The callback receives `ResourceUserData`, which exposes the definition's inner `data` fields directly as `r.<field>`, not `r.data.<field>`.
+- `PM.Resources:Patch(patchName)` registers a patch **named within the mod**, not a resource selector. It matches every resource by default. Use `:Named("Water")` for an exact target or `*` and `?` for wildcard matching, then `:Do(callback)` to change only the intended fields.
+
+**Confirmed in flight with the CommunityResources `0.3.1` test build:** Water appeared with its icon in the consumables panel. The stock definition already had an icon address and `NonStageable = false`. The following patch in `Patches/liquids.lua` overrides both fields without changing Water's physical properties, flow mode or the separate WasteWater resource:
+
+```lua
+PM.Resources:Patch("MakeWaterNonStageable"):Named("Water"):Do(function(r)
+    r.NonStageable = true
+    r.resourceIconAssetAddress = "Assets/CommunityResources/Resource Icons/CR_ICO_Water.png"
+end)
+```
+
+`NonStageable` excludes a resource from staging; the game documents `KSP.UI.Flight.NonStageableResourcesUI` as the corresponding HUD panel. The flag neither selects a sprite nor implements consumption. If a resource appears without an icon, check the installed Lua patch and the sprite key in the shipped Addressables catalog separately.
+
+For new resources, see [the Oxygen definition and Lua helpers](https://github.com/JavaSaBr/CommunityMods/tree/d15768965fa59ee59cb6f5688430a03d156e1e3b/Assets/CommunityResources/Copied/Patches) in `gasses.lua` and `libraries/`:
+
+| Fields | Observed use |
+| --- | --- |
+| `displayNameKey`, `abbreviationKey` | Localization keys for the name and short label. |
+| `massPerUnit`, `volumePerUnit`, `specificHeatCapacityPerUnit`, `costPerUnit` | Per-unit properties, not consumption rates. |
+| `flowMode`, `transferMode` | Mod-local `require("flowmode")` and `require("transfermode")` helpers supply constants such as `FM_STACK_PRIORITY_SEARCH` (`4`) and `TM_PUMP` (`1`). These helpers are not `PM.Resources` methods. |
+| `NonStageable`, `resourceIconAssetAddress` | Oxygen and Food set the flag and use full Addressables sprite keys. Preserve the field casing. |
+| `vfxFuelType` | Examples include `"Pressurized"` for Oxygen and `"NoFuel"` for Food. |
+
+### Runtime C# lookup and icon loading
+
 Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 
 - `GameManager.Instance.Game.ResourceDefinitionDatabase`
@@ -87,10 +115,7 @@ Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
 
 In one mod, `resourceIconAssetAddress`, `isVisible`, and `isTweakable` were enforced for Food/Water/Oxygen at campaign load so stock UI panels could resolve icons and show resources consistently.
 
-Important integration detail: `AssetProvider` lookups for `Sprite` keys can fail even when PNG assets exist if the key was not preloaded yet or key shape differs. Two key shapes were observed in logs for CommunityResources-style icons:
-
-- short key, for example `CR_ICO_Water.png`
-- full asset path key, for example `Assets/CommunityResources/Resource Icons/CR_ICO_Water.png`
+Use the exact key registered for `UnityEngine.Sprite` in the target catalog. The CommunityResources catalog contains the full Water path shown above, not the filename `CR_ICO_Water.png`. Life Support logged `InvalidKeyException` for the short name. A PNG's presence in the project does not make its filename an Addressables key.
 
 Practical pattern: preload candidate sprite keys early in `OnInitialized()`, keep successful handles alive, then set `resourceIconAssetAddress` to a resolved loaded key. Treat private field/reflection paths (for example resource definition wrappers) as version-sensitive compatibility risk.
 
@@ -144,6 +169,12 @@ Sources: [window and active-node lookup](https://github.com/JavaSaBr/Astrogation
 
 - Inspect the `.csproj` build targets before running them: a normal build may copy files into the game installation. Prefer a documented no-deploy option for isolated checks.
 - Build against the assemblies referenced by the project. Check the game's path and any required trailing separator without committing machine-specific paths.
+
+### Unity project: content-only ZIP
+
+For CommunityResources, building with `-buildTarget Win64` on Linux put the catalog and Windows bundles together where the SDK's `StageAddressablesGroups` expected them. ThunderKit `9.4.3`'s `Pipeline.BatchModeExecutePipeline` exits with code `1` even after successful execution. Check the latest pipeline log for `Finished execution` and inspect the newly generated archive rather than relying on the exit code alone.
+
+The ZIP contains `swinfo.json`, `Patches/`, `localizations/` and `addressables/` at its root. Extract into `<GameRoot>/mods/CommunityResources/` without nesting another mod directory. Compare both the installed version and patch contents with the archive: two test builds can share a version number.
 
 ### Shared considerations
 

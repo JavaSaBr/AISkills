@@ -51,6 +51,8 @@ See the [example metadata](https://github.com/JavaSaBr/Astrogation/blob/94adac11
 
 Source: [mod entrypoint](https://github.com/JavaSaBr/Astrogation/blob/94adac118e3197c64f005c3c728fb501b39f0692/src/Astrogation.cs).
 
+Additional observed lifecycle hooks in another mod include `OnCampaignLoaded()` and `OnCampaignUnloading()` for campaign-scoped registration and cleanup (for example appbar buttons and campaign-time resource definition patching). `SWConfiguration.Bind(this)` and config attributes from `SpaceWarp2.API.Configuration` were used to expose runtime settings such as multipliers.
+
 ## UI Toolkit windows and flight AppBar
 
 In the observed `UitkForKsp2.API` version, a programmatic window can be created with a supplied `VisualElement`:
@@ -73,6 +75,43 @@ For a flight toolbar button, the example uses `SpaceWarp2.UI.API.Appbar.Appbar.R
 For editable UI Toolkit fields, the example uses `TextField.isDelayed` and avoids refreshing the focused field while the user is editing. It applies edits on Enter or focus loss. Verify focus, commit, and scene-transition behavior in-game for the target Unity version; a successful compile alone does not establish it.
 
 Unity objects can compare equal to `null` after their native object is destroyed. Revalidate cached UI objects and sprites across scene/UI recreation, and avoid repeated scene-wide searches after successful registration.
+
+## Resource definitions, icons, and Addressables keys
+
+Observed resource APIs from `KSP.Game` and `KSP.Sim.ResourceSystem` include:
+
+- `GameManager.Instance.Game.ResourceDefinitionDatabase`
+- `GetResourceIDFromName(string)`
+- `GetDefinitionData(ResourceDefinitionID)`
+- `UpdateCacheIfDirty(bool)` and `FreezeAndCacheDefinitionValues()` (observed via reflection/private surface)
+
+In one mod, `resourceIconAssetAddress`, `isVisible`, and `isTweakable` were enforced for Food/Water/Oxygen at campaign load so stock UI panels could resolve icons and show resources consistently.
+
+Important integration detail: `AssetProvider` lookups for `Sprite` keys can fail even when PNG assets exist if the key was not preloaded yet or key shape differs. Two key shapes were observed in logs for CommunityResources-style icons:
+
+- short key, for example `CR_ICO_Water.png`
+- full asset path key, for example `Assets/CommunityResources/Resource Icons/CR_ICO_Water.png`
+
+Practical pattern: preload candidate sprite keys early in `OnInitialized()`, keep successful handles alive, then set `resourceIconAssetAddress` to a resolved loaded key. Treat private field/reflection paths (for example resource definition wrappers) as version-sensitive compatibility risk.
+
+## Part modules and resource flow API (observed)
+
+One gameplay mod uses `PartComponentModule` + `ModuleData` for simulation:
+
+- `DataModules.TryGetByType(out TData)` in `OnStart()`
+- `Part.RegisterModuleForUpdates(this)` / `Part.UnregisterModuleForUpdates(this)`
+- `OnUpdate(double universalTime, double deltaUniversalTime)` for per-tick simulation
+- `Game.Messages.Subscribe<TMessage>()` / `Unsubscribe<TMessage>()` for scene/gameplay events
+
+Observed resource-container calls:
+
+- `Part.PartOwner.ContainerGroup`
+- `GetResourceStoredUnits(resourceID)`
+- `GetResourceCapacityUnits(resourceID)`
+- `AddResourceUnits(resourceID, units)`
+- `RemoveResourceUnits(resourceID, units, deltaTime)`
+
+This pattern was paired with formula data (`ResourceConverterFormulaDefinition`) populated by patch scripts and consumed by the module at runtime.
 
 ## Flight simulation and maneuver nodes
 
@@ -114,4 +153,4 @@ Sources: [window and active-node lookup](https://github.com/JavaSaBr/Astrogation
 
 ## Not yet specified
 
-This reference does not establish a complete loader schema, supported lifecycle order, official API stability guarantees, or general APIs for part modules, resources, persistence, localization, and asset pipelines. Add those only when backed by the relevant SDK documentation or verified implementation and identify the applicable versions.
+This reference still does not establish a complete loader schema, guaranteed lifecycle order across Redux versions, or official API stability guarantees. The examples above are observed implementations, not promises of forward compatibility. Add broader persistence/localization/asset-pipeline guarantees only when backed by versioned SDK documentation or verified implementations and identify the applicable versions.
